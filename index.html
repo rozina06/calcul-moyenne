@@ -1,0 +1,176 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Calcul de moyenne</title>
+<meta name="claude:search" content="Calculatrice de moyenne pour étudiants. On saisit ses modules, leurs coefficients, les composantes Cours, TD, TP avec leurs pourcentages et les notes, puis on obtient la moyenne de chaque module et la moyenne générale.">
+<style>
+:root{color-scheme:light;--bg:#eef3f1;--card:#fff;--ink:#14231f;--mute:#566b65;--line:#c9d8d3;--acc:#0d6b57;--bad:#b3261e;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){color-scheme:dark;--bg:#0f1a17;--card:#172521;--ink:#e6f0ed;--mute:#9bb3ac;--line:#2d423c;--acc:#4cc2a4;--bad:#ff8a80}}
+:root[data-theme="dark"]{color-scheme:dark;--bg:#0f1a17;--card:#172521;--ink:#e6f0ed;--mute:#9bb3ac;--line:#2d423c;--acc:#4cc2a4;--bad:#ff8a80}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,sans-serif}
+main{max-width:640px;margin:auto;padding:20px 14px}
+h1{margin:0 0 4px;font-size:1.7rem}
+p{margin:0;color:var(--mute)}
+.total{position:sticky;top:env(safe-area-inset-top,0px);background:var(--bg);padding:12px 0;border-bottom:3px solid var(--acc);z-index:2}
+.total b{font-size:2.6rem;font-variant-numeric:tabular-nums}
+.mod{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px;margin-top:14px}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:8px}
+input,button{font:inherit;color:inherit;background:var(--card);border:1px solid var(--line);border-radius:6px;padding:7px 9px}
+input:focus-visible,button:focus-visible{outline:3px solid var(--acc);outline-offset:1px}
+.nom{flex:1;min-width:140px;font-weight:600}
+.num{width:78px}
+.comp label:first-child{width:90px}
+.res{font-weight:700;margin-right:auto}
+button{cursor:pointer}
+.add{width:100%;margin-top:14px;background:var(--acc);border-color:var(--acc);color:var(--bg);font-weight:700}
+.bad{color:var(--bad)}
+h2{margin:0 0 8px;font-size:1.2rem}
+table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+th,td{border:1px solid var(--line);padding:6px;text-align:center}
+th:first-child,td:first-child{text-align:left}
+tfoot{font-weight:700}
+@media print{:root{--bg:#fff!important;--card:#fff!important;--ink:#000!important;--line:#999!important}h1,h1+p,.total,#liste,button,#debut{display:none!important}#bulletin{border:0}}
+</style>
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="theme-color" content="#0d6b57">
+</head>
+<body>
+<main>
+<h1>Calcul de moyenne</h1>
+<p>Ajoutez vos modules, cochez Cours, TD ou TP, puis entrez les notes sur 20.</p>
+<form id="debut" class="mod" hidden>
+<label for="nb">Combien de modules avez-vous ?</label>
+<div class="row"><input id="nb" class="num" type="number" min="1" max="30" step="1" inputmode="numeric" required><button>Commencer</button></div>
+</form>
+<div id="app" hidden>
+<div class="total"><b id="moy">–</b> / 20<p id="info"></p></div>
+<div id="liste"></div>
+<button class="add" id="add">Ajouter un module</button>
+<section class="mod" id="bulletin">
+<h2>Bulletin de notes</h2>
+<div style="overflow-x:auto"><table><thead></thead><tbody></tbody><tfoot></tfoot></table></div>
+</section>
+<div class="row" style="margin-top:10px"><button id="raz">Recommencer</button></div>
+</div>
+</main>
+<script>
+const T=['Cours','TD','TP'],KEY='moyenne-v1';
+const neuf=()=>({nom:'',coef:1,on:[true,true,false],p:[60,40,0],n:['','','']});
+let mods=[];
+try{const s=JSON.parse(localStorage.getItem(KEY));if(Array.isArray(s))mods=s}catch(e){}
+const liste=document.getElementById('liste');
+
+function defauts(on){
+  const c=on.filter(Boolean).length;
+  if(c===3)return[60,20,20];
+  if(c===1)return on.map(x=>x?100:0);
+  if(c===2)return on[0]?on.map((x,i)=>x?(i?40:60):0):[0,50,50];
+  return[0,0,0];
+}
+function moyenne(m){
+  let s=0,t=0;
+  for(let i=0;i<3;i++){
+    if(!m.on[i])continue;
+    const n=m.n[i]===''?NaN:+m.n[i],p=+m.p[i];
+    if(!(n>=0&&n<=20&&p>=0))return null;
+    s+=n*p;t+=p;
+  }
+  return t>0?s/t:null;
+}
+function bulletin(g,c){
+  const [tete,corps,pied]=['thead','tbody','tfoot'].map(s=>document.querySelector('#bulletin '+s));
+  const tr=(cells,tag)=>{const r=document.createElement('tr');cells.forEach(x=>{const e=document.createElement(tag||'td');e.textContent=x;r.append(e)});return r};
+  tete.replaceChildren(tr(['Module','Coef.',...T,'Moyenne'],'th'));
+  corps.replaceChildren(...mods.map((m,i)=>{
+    const v=moyenne(m);
+    return tr([m.nom||'Module '+(i+1),m.coef,...T.map((t,j)=>!m.on[j]?'':m.n[j]===''?'–':m.n[j]),v===null?'–':v.toFixed(2)]);
+  }));
+  const r=tr(['Moyenne générale',c||'–',g]);
+  r.lastChild.colSpan=4;pied.replaceChildren(r);
+}
+function calc(){
+  let s=0,c=0,manque=0;
+  mods.forEach((m,i)=>{
+    const v=moyenne(m),k=+m.coef,el=liste.children[i];
+    const somme=m.p.reduce((a,p,j)=>a+(m.on[j]?+p:0),0);
+    el.querySelector('.res').textContent=v===null?'Moyenne : –':'Moyenne : '+v.toFixed(2);
+    el.querySelector('.alerte').textContent=
+      !m.on.some(Boolean)?'Cochez au moins Cours, TD ou TP.':
+      m.n.some((n,j)=>m.on[j]&&n!==''&&!(+n>=0&&+n<=20))?'Les notes vont de 0 à 20.':
+      !(k>0)?'Le coefficient doit être supérieur à 0.':
+      somme!==100?'Les pourcentages font '+somme+' % au lieu de 100 % (calcul au prorata).':'';
+    if(v!==null&&k>0){s+=v*k;c+=k}else manque++;
+  });
+  document.getElementById('moy').textContent=c?(s/c).toFixed(2):'–';
+  document.getElementById('info').textContent=!c?'Entrez vos notes pour voir le résultat.':
+    manque?'Provisoire : '+manque+' module(s) incomplet(s) non compté(s).':
+    (s/c>=10?'Admis':'Moyenne inférieure à 10')+' · total des coefficients : '+c;
+  bulletin(c?(s/c).toFixed(2)+' / 20'+(manque?' (provisoire)':''):'–',c);
+  try{localStorage.setItem(KEY,JSON.stringify(mods))}catch(e){}
+}
+function champ(val,cls,type,label,fn){
+  const e=document.createElement('input');
+  e.type=type;e.className=cls;e.value=val;e.setAttribute('aria-label',label);
+  if(type==='number'){e.min=0;e.step='any';e.inputMode='decimal'}
+  e.oninput=()=>{fn(e.value);calc()};
+  return e;
+}
+function ligne(...x){const d=document.createElement('div');d.className='row';d.append(...x);return d}
+function render(){
+  liste.textContent='';
+  mods.forEach((m,i)=>{
+    const box=document.createElement('section');box.className='mod';
+    const nom=champ(m.nom,'nom','text','Nom du module',v=>m.nom=v);
+    nom.placeholder='Nom du module '+(i+1);
+    box.append(ligne(nom,'Coef.',champ(m.coef,'num','number','Coefficient',v=>m.coef=v)));
+    T.forEach((t,j)=>{
+      const l=document.createElement('label'),cb=document.createElement('input');
+      cb.type='checkbox';cb.checked=m.on[j];
+      cb.onchange=()=>{m.on[j]=cb.checked;m.p=defauts(m.on);render()};
+      l.append(cb,' '+t);
+      const r=ligne(l);r.classList.add('comp');
+      if(m.on[j]){
+        const n=champ(m.n[j],'num','number','Note '+t,v=>m.n[j]=v);n.placeholder='Note';n.max=20;
+        r.append(n,champ(m.p[j],'num','number','Pourcentage '+t,v=>m.p[j]=v),'%');
+      }
+      box.append(r);
+    });
+    const res=document.createElement('span');res.className='res';
+    const del=document.createElement('button');del.textContent='Supprimer';
+    del.onclick=()=>{mods.splice(i,1);if(!mods.length)mods=[neuf()];render()};
+    const a=document.createElement('p');a.className='alerte bad';
+    box.append(ligne(res,del),a);
+    liste.append(box);
+  });
+  calc();
+}
+document.getElementById('add').onclick=()=>{mods.push(neuf());render()};
+const debut=document.getElementById('debut'),app=document.getElementById('app'),raz=document.getElementById('raz');
+function ecran(){
+  debut.hidden=mods.length>0;app.hidden=!mods.length;
+  if(mods.length)render();
+}
+debut.onsubmit=e=>{
+  e.preventDefault();
+  mods=Array.from({length:+document.getElementById('nb').value},neuf);
+  ecran();
+};
+raz.onclick=()=>{
+  if(raz.textContent==='Recommencer'){
+    raz.textContent='Confirmer : tout effacer';
+    setTimeout(()=>raz.textContent='Recommencer',4000);
+    return;
+  }
+  raz.textContent='Recommencer';mods=[];
+  try{localStorage.removeItem(KEY)}catch(e){}
+  debut.reset();ecran();
+};
+ecran();
+</script>
+<script>if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js');</script>
+</body>
+</html>
